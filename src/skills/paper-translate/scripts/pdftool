@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Wrapper: compiles pdftool.swift once (cached), then runs it. macOS only (PDFKit).
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+src="$here/pdftool.swift"
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/paper-translate"
+bin="$cache/pdftool"
+if [[ ! -x "$bin" || "$src" -nt "$bin" ]]; then
+  mkdir -p "$cache"; rm -f "$bin"
+  echo "[pdftool] compiling (first run only)..." >&2
+  swiftc -O -o "$bin" "$src" 2>&1 | grep -v '^$' >&2 || true
+  [[ -x "$bin" ]] || { echo "[pdftool] compile failed" >&2; exit 1; }
+fi
+exec "$bin" "$@"
