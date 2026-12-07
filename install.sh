@@ -112,8 +112,8 @@ Env:
 
 Installs (from the src/ tree of the baseline) CLAUDE.md, .claude/rules/*.md,
 .claude/skills/** (brainstorm, code-review, report, report-md, report-excel,
-report-html, verify), the hooks bash-guard.sh, file-guard.sh, agent-guard.sh,
-scope-guard.sh and verify-gate.sh (executable),
+report-html, paper-translate, verify), the hooks bash-guard.sh, file-guard.sh,
+agent-guard.sh, scope-guard.sh and verify-gate.sh (executable),
 .claude/verify-commands.example,
 and .claude/settings.json (the relaxed or strict profile variant, shipped
 as-is; hook paths use ${CLAUDE_PROJECT_DIR}). Also writes the baseline version

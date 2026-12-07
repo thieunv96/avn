@@ -9,6 +9,8 @@ on demand; `profile.md` (the user) always loads. Keep every instruction concrete
 
 - Reply in Vietnamese by default, in English when the user writes in English. Code, identifiers,
   branch names, commit messages, and technical constants stay in English.
+- Vietnamese text (replies, docs, reports, code comments) keeps field terms in English, as
+  `paper-translate` does (`các entity`, `batch size`, `inference`); plain words stay Vietnamese.
 - When several options are reasonable, present them and recommend one.
 - Gather context before asking: read the relevant code and docs first, then ask only what cannot
   be derived from them (business intent, priorities, trade-offs). Do not guess.

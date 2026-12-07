@@ -1,0 +1,249 @@
+% Bản dịch tiếng Việt của bài báo:
+% <<TITLE>> (<<arXiv:XXXX.XXXXXvN>>)
+% Biên dịch: xelatex <<Name>>_vi.tex (2 lần)  — hoặc: scripts/build.sh <<Name>>_vi.tex
+%
+% Font giống bản gốc (xem `pdftool info` + references/layout-fonts.md):
+%   - Thân bài: <<TeX Gyre Termes — bản mở rộng của NimbusRomNo9L mà bản gốc dùng, có dấu tiếng Việt>>
+%   - Công thức: Computer Modern (giữ nguyên nhờ fontspec[no-math])
+%   - Monospace: <<Inconsolata (zi4)>>
+%
+% Template này mặc định theo layout ICLR (1 cột, letter). Với template khác (NeurIPS, ACL 2 cột,
+% IEEE, arXiv mặc định...), đổi các khối có đánh dấu <<LAYOUT>> theo references/layout-fonts.md.
+
+\documentclass[10pt,letterpaper]{article}   % <<LAYOUT>> cỡ chữ / khổ giấy / twocolumn
+
+% <<LAYOUT>> ICLR (đo bằng `pdftool frame` trang 2): rule header y≈39pt, text block top 82pt,
+% textwidth 5.5in, textheight 9in, lề trái 1.5in, số trang baseline ≈759pt.
+\usepackage[letterpaper,textwidth=5.5in,textheight=9in,left=1.5in,top=82pt,
+            headheight=12pt,headsep=42.5pt,footskip=29pt]{geometry}
+
+% <<FONT>> Load theo tên file: XeTeX trên macOS không tìm font trong texmf theo tên font.
+\usepackage[no-math]{fontspec}
+\setmainfont{texgyretermes}[Extension=.otf,
+  UprightFont=*-regular, BoldFont=*-bold,
+  ItalicFont=*-italic, BoldItalicFont=*-bolditalic]
+\setmonofont{Inconsolatazi4}[Extension=.otf,
+  UprightFont=*-Regular, BoldFont=*-Bold]
+
+% Shim: array.sty mới (trong ~/Library/texmf) cần \vcenter@text của kernel LaTeX mới hơn format
+% xelatex đang có. Tự bỏ qua nếu kernel đã có. Sửa tận gốc: fmtutil-user --byfmt xelatex
+\makeatletter
+\ifdefined\vcenter@text\else
+\protected\def\vcenter@text{\check@mathfonts\afterassignment\vcenter@text@auxi\setbox0\vbox}
+\protected\def\vcenter@text@auxi{\aftergroup\vcenter@text@auxii}
+\protected\def\vcenter@text@auxii{%
+  \begingroup
+    \dimen0\dimexpr\ht0+\dp0\relax
+    \ht0\dimexpr\dimexpr\ifodd\dimen0 1sp + \fi\dimen0\relax/2+\vcenter@text@axis\relax
+    \dp0\dimexpr\dimen0-\ht0\relax
+    \box0 %
+  \endgroup}
+\newcommand*\vcenter@text@axis{\fontdimen22 \textfont2 }
+\fi
+\makeatother
+
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{makecell}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{wrapfig}      % chỉ cần khi bản gốc có hình/bảng chữ chảy quanh
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage[font=normalsize,labelsep=colon,skip=6pt]{caption}
+\definecolor{darkblue}{rgb}{0,0,0.6}
+\usepackage[colorlinks=true,linkcolor=darkblue,urlcolor=darkblue,citecolor=darkblue]{hyperref}
+\urlstyle{tt}
+
+% <<LAYOUT>> Cỡ chữ/leading của style hội nghị. ICLR/NeurIPS: 10/11pt (article mặc định 10/12pt
+% làm bản dịch dài thêm ~9% và lệch trang). Bỏ khối này nếu bản gốc là article thường.
+\makeatletter
+\renewcommand{\normalsize}{\@setfontsize\normalsize\@xpt\@xipt
+  \abovedisplayskip 7\p@ \@plus 2\p@ \@minus 5\p@ \abovedisplayshortskip \z@ \@plus 3\p@
+  \belowdisplayskip \abovedisplayskip \belowdisplayshortskip 4\p@ \@plus 3\p@ \@minus 3\p@}
+\normalsize
+\renewcommand{\small}{\@setfontsize\small\@ixpt\@xpt}
+\renewcommand{\footnotesize}{\@setfontsize\footnotesize\@ixpt\@xpt}
+\renewcommand{\scriptsize}{\@setfontsize\scriptsize\@viipt\@viiipt}
+\renewcommand{\large}{\@setfontsize\large\@xiipt{14}}
+\renewcommand{\Large}{\@setfontsize\Large\@xivpt{16}}
+\makeatother
+
+% Tiếng Việt: không ngắt âm tiết (mẫu ngắt từ tiếng Anh làm hỏng tiếng Việt),
+% nhưng vẫn cho xuống dòng tại gạch nối có sẵn (Retrieval-Augmented, state-of-the-art...).
+\hyphenpenalty=10000
+\exhyphenpenalty=50
+\emergencystretch=3em
+\tolerance=2000
+
+% Citation màu xanh đậm như bản gốc: \cit{Gao et al. (2023)} hoặc \cit{(Gao et al., 2023)}
+\newcommand{\cit}[1]{\textcolor{darkblue}{#1}}
+
+% \needspace (chép từ needspace.sty, khỏi cài thêm gói): sang trang nếu còn ít hơn #1.
+% Dùng trước heading mà ngay sau là wrapfigure (wrapfig làm mất "giữ heading với dòng sau").
+\makeatletter
+\providecommand{\needspace}[1]{\begingroup\setlength{\dimen@}{#1}%
+  \vskip\z@\@plus\dimen@\penalty -100\vskip\z@\@plus -\dimen@
+  \vskip\dimen@\penalty 9999\vskip -\dimen@\endgroup}
+\makeatother
+
+% <<MACROS>> ký hiệu toán lặp lại trong bài, ví dụ:
+% \newcommand{\Dh}{\hat{\mathcal{D}}}
+
+% <<LAYOUT>> Heading kiểu ICLR: small caps, không đậm
+\titleformat{\section}{\large\scshape}{\thesection}{1em}{}
+\titleformat{\subsection}{\normalsize\scshape}{\thesubsection}{1em}{}
+\titleformat{\subsubsection}{\normalsize\scshape}{\thesubsubsection}{1em}{}
+\titlespacing*{\section}{0pt}{14pt plus 4pt minus 2pt}{8pt plus 2pt}
+\titlespacing*{\subsection}{0pt}{10pt plus 3pt minus 2pt}{6pt plus 2pt}
+\titlespacing*{\subsubsection}{0pt}{9pt plus 3pt minus 2pt}{5pt plus 2pt}
+
+% <<LAYOUT>> Đoạn văn kiểu ICLR/NeurIPS: không thụt đầu dòng, có khoảng cách giữa các đoạn
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5.5pt plus 1pt}
+
+\setlist[itemize]{leftmargin=1.3em,labelsep=0.5em,itemsep=1pt,topsep=0pt,parsep=0pt}
+\setlist[enumerate]{leftmargin=1.6em,itemsep=1pt,topsep=0pt,parsep=0pt}
+
+% <<LAYOUT>> Header có đường kẻ ngang, số trang giữa footer (ICLR)
+\pagestyle{fancy}
+\fancyhf{}
+\cfoot{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\renewcommand{\topfraction}{0.95}
+\renewcommand{\textfraction}{0.05}
+\renewcommand{\floatpagefraction}{0.8}
+
+\begin{document}
+% <<STAMP>> Tem arXiv dọc lề trái trang 1 (chỉ khi bản gốc có).
+% `pdftool find orig.pdf "arXiv:XXXX"` -> x0, ytop0-ytop1  =>  \put(<x0+2>pt,-<ytop1>pt)
+% (ví dụ LightRAG: x 17.0, ytop 393.9-560.0 -> \put(18.9pt,-560pt)). Kiểm lại bằng find trên PDF dịch.
+\AddToHookNext{shipout/background}{%
+  \put(18.9pt,-560pt){\rotatebox{90}{\fontsize{20}{20}\selectfont\color[gray]{0.5}arXiv:XXXX.XXXXXvN\ \ [cs.XX]\ \ DD Mon YYYY}}}
+
+% ---------------------------------------------------------------- Title block (giữ tiếng Anh)
+% Các khoảng \vspace dưới đây đã khớp ICLR (sai lệch <1pt). Với bài khác: so vị trí title, tác giả,
+% email, "Abstract", heading đầu tiên bằng `pdftool compare orig.pdf vi.pdf "<chuỗi>"` rồi chỉnh.
+\thispagestyle{fancy}
+\vspace*{-23.1pt}
+{\fontsize{17.28}{20}\selectfont\scshape <<Paper Title Line 1>>\\ <<Line 2>>\par}
+\vspace{14.4pt}
+\begin{tabular}[t]{@{\hspace{0.6em}}l}
+\textbf{<<Author One\textsuperscript{1}, Author Two\textsuperscript{2}>>}\\
+<<Affiliation 1>>\textsuperscript{1}\\
+<<Affiliation 2>>\textsuperscript{2}\\
+{\small\texttt{<<email1>>}\hspace{6.8pt}\texttt{<<email2>>}}
+\end{tabular}
+
+% Footnote của bản gốc (dịch nội dung, giữ ký hiệu)
+% {\renewcommand{\thefootnote}{\fnsymbol{footnote}}\footnotetext[1]{<<... là corresponding author.>>}}
+
+\vspace{14.1pt}
+\begin{center}{\large\scshape Abstract}\end{center}
+\vspace{-1pt}
+{\leftskip=0.5in\rightskip=0.5in\noindent
+<<Abstract tiếng Việt, term giữ tiếng Anh.>>\par}
+
+% ---------------------------------------------------------------- Body
+% Heading: chép đúng chữ của bản gốc (tiếng Anh). Run-in heading in đậm đầu đoạn: giữ tiếng Anh.
+\section{Introduction}
+
+<<Đoạn văn tiếng Việt...>> \cit{(Author et al., 2024)}.
+
+% Hình: cắt vector từ bản gốc bằng `pdftool crop`; caption: giữ nhãn "Figure N:", dịch phần nội dung.
+% \begin{figure}[t]
+% \centering
+% \includegraphics[width=\textwidth]{figures/fig1.pdf}
+% \caption{<<Nội dung caption tiếng Việt.>>}
+% \label{fig:arch}
+% \end{figure}
+
+% Bảng số liệu: gõ lại, header/hàng giữ tiếng Anh, số chép chính xác. Bảng quá rộng:
+% \begin{table}[t]
+% \centering
+% \caption{<<Caption tiếng Việt.>>}
+% \label{tab:main}
+% \resizebox{\textwidth}{!}{%
+% \begin{tabular}{lcc}
+% \toprule
+%  & \textbf{A} & \textbf{B}\\
+% \midrule
+% Metric & 32.4\% & \underline{67.6\%}\\
+% \bottomrule
+% \end{tabular}}
+% \end{table}
+
+% Bảng ví dụ/case study giữ nguyên văn tiếng Anh, cột chữ dài dùng p{}; giữa các khối trong
+% một ô dùng \par\vspace{4pt} (KHÔNG dùng \newline\vspace — khoảng trống rơi sai dòng).
+% Cỡ chữ: đo bề rộng 1 dòng của bảng trong bản gốc (pdftool find) — bảng gốc hay bị thu nhỏ
+% (LightRAG: footnotesize thu còn ~7.7pt):
+% \fontsize{7.7}{8.8}\selectfont\setlength{\tabcolsep}{5.16pt}
+% \begin{tabular}{|>{\bfseries}p{0.129\textwidth}|p{0.816\textwidth}|}
+
+% Hình/bảng chữ chảy quanh (chỉ khi bản gốc làm vậy); heading ngay trước nó cần \needspace:
+% \needspace{8\baselineskip}
+% \subsection{...}
+% \begin{wrapfigure}{r}{0.5\textwidth} ... \end{wrapfigure}
+
+% ---------------------------------------------------------------- References (nguyên văn)
+\section*{References}
+\begin{list}{}{\setlength{\leftmargin}{1em}\setlength{\itemindent}{-1em}\setlength{\itemsep}{4pt}\setlength{\parsep}{0pt}\setlength{\topsep}{0pt}}
+\item <<Author A, Author B. Title. \emph{Venue}, 2024.>>
+\end{list}
+
+% ---------------------------------------------------------------- Appendix (nếu bản gốc có)
+% \clearpage
+% \section{Appendix}
+
+% ===========================================================================
+% GLOSSARY: phần bổ sung của người dịch, KHÔNG có trong bản gốc
+\clearpage
+\section*{Glossary}
+\addcontentsline{toc}{section}{Glossary}
+
+\textit{Bảng thuật ngữ: phần bổ sung của người dịch, không có trong bản gốc. Phần A gồm các technical term được giữ tiếng Anh trong bản dịch. Phần B gồm các từ tiếng Anh học thuật hay gặp trong bài (và trong các paper khác), kèm câu gốc để luyện đọc.}
+
+\subsection*{A. Technical Terms}
+
+{\small
+\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{>{\raggedright\arraybackslash\bfseries}p{0.24\textwidth}>{\raggedright\arraybackslash}p{0.21\textwidth}>{\raggedright\arraybackslash}p{0.45\textwidth}}
+\toprule
+Term & Nghĩa & Trong bài này\\
+\midrule
+\endfirsthead
+\toprule
+Term & Nghĩa & Trong bài này\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+<<Retrieval-Augmented Generation (RAG)>> & <<Sinh câu trả lời có kết hợp truy xuất thông tin>> & <<LLM tìm thông tin liên quan từ nguồn bên ngoài trước, rồi mới tạo câu trả lời.>>\\
+\end{longtable}
+}
+
+\subsection*{B. Academic English Words}
+
+{\small
+\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{>{\raggedright\arraybackslash\bfseries}p{0.15\textwidth}>{\raggedright\arraybackslash}p{0.08\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}>{\raggedright\arraybackslash\itshape}p{0.44\textwidth}}
+\toprule
+Word & Loại & Nghĩa & \upshape Câu trong bài\\
+\midrule
+\endfirsthead
+\toprule
+Word & Loại & Nghĩa & \upshape Câu trong bài\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+<<leverage>> & <<v>> & <<tận dụng>> & <<We leverage LLMs to identify and extract various entities.>>\\
+\end{longtable}
+}
+
+\end{document}
