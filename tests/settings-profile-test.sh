@@ -76,7 +76,7 @@ SYSTEMCTL = bash(*[f"systemctl* {v} *" for v in ("start", "stop", "restart", "en
                                                  "mask", "kill")],
                  *[f"systemctl* {v}*" for v in ("reload", "daemon-re", "reboot", "poweroff")])
 CLOUD = KUBECTL + HELM + AWS + GCLOUD + AZ + SYSTEMCTL
-LOCAL_DATA = DOCKER + SQL + REDIS          # strict only: relaxed is for isolated systems
+LOCAL_DATA = DOCKER + SQL + REDIS          # strict only: relaxed drops these prompts
 STRICT_ASK = GIT_GH + PACKAGES + LOCAL_DATA + CLOUD + REMOTE
 RELAXED_ASK = GIT_GH + bash("curl:*", "wget:*") + CLOUD + REMOTE
 

@@ -30,7 +30,8 @@ systems, performance-critical code, or unclear business logic.
   `Plan` runs on Sonnet or Opus, in every permission mode. Pass `model: "sonnet"` (research,
   exploration, docs) or `model: "opus"` (review, complex reasoning) explicitly; the built-in
   `Explore` ignores the env default. Forks are denied; spawn a fresh subagent instead.
-- For a raw idea with no known solution, run `/brainstorm`; for a report to people, `/report`.
+- For a raw idea with no known solution, run `/brainstorm`; for a report to people, `/report`; a
+  new Markdown doc for people follows the `report-md` skill.
 
 ### Clarify (spec-driven) and plan
 
@@ -49,8 +50,8 @@ implemented. Assumptions about business intent are confirmed the same way.
 ### Implement, verify, review
 
 - Business logic and bug fixes: TDD. Write tests from the acceptance criteria, confirm they fail,
-  implement until they pass, without overfitting to the tests. ML, realtime, and exploratory
-  work: verify with metrics, fixtures, or integration tests instead (`.claude/rules/`).
+  implement until they pass, without overfitting to the tests. ML and exploratory work: verify
+  with metrics, fixtures, or integration tests instead.
 - Never delete, skip, or weaken a test to make a suite pass; fix the code or raise the problem.
 - Run a check you can actually run (§10) and report the command and its output, not "it works".
 - Review your own diff (`git diff`) before reporting. For non-trivial changes, get an
@@ -91,8 +92,7 @@ blocks a command you still need, show the user the exact command and what it cha
 - Using a path outside the project directory and this project's part of `~/.claude`: name the
   directory and why, then wait for the user's `/add-dir`. Temporary files: session scratchpad.
 - Reading or handling secrets (§7).
-- Refactoring a broad area, or optimizing realtime/performance-critical code without benchmark
-  data (§9).
+- Refactoring a broad area.
 
 ## 6. Git and repository etiquette
 
@@ -113,8 +113,8 @@ blocks a command you still need, show the user the exact command and what it cha
 The hooks block reading or printing secret material (`.env`, `*.key`, `*.pem`, `credentials*`,
 `~/.ssh`, `~/.aws`, …); placeholder templates `.env.example` / `.env.sample` / `.env.template` /
 `.env.dist` stay readable and editable. Repos on the relaxed profile (`profile=relaxed` in
-`.claude/avn-version`, isolated systems only) can read project-local `.env`/key files; home
-credentials stay blocked. The installer sets the profile; never edit the stamp.
+`.claude/avn-version`, the default) can read project-local `.env`/key files; home credentials
+stay blocked. The installer sets the profile; never edit the stamp.
 
 - Reference secrets by variable name only. Never read, print, grep, copy, encode, or summarize a
   secret value; if a task needs one, stop and ask the user to do that step.
@@ -138,11 +138,8 @@ are not recoverable by a retry.
   exists and how that was verified; (3) the rollback plan; (4) the blast radius, i.e. what else
   reads this data; (5) a dry-run or limited-scope variant to run first. Unknown → stop and ask.
 
-## 9. Realtime, performance, and UI
+## 9. Websites and UI
 
-- Realtime / performance-critical code (video decode, audio, inference loops, tracking,
-  streaming, camera reconnect) follows `.claude/rules/realtime-performance.md`: measure before
-  and after, never optimize blind.
 - Websites and landing pages are built, redesigned, and reviewed with the `design-taste-frontend`
   skill (plugin `taste-skill`; needs Node 22+, Chrome); report its `GATE:` line under `## Verified`.
 
@@ -154,9 +151,10 @@ Verification is required before claiming a task is done; never claim more than y
   README), never invented ones; `/verify` discovers and runs every layer. A passing build, a
   linter, a fixture diff, or a screenshot compared to a design count as verification gates too.
 - Run the full suite (lint/format/typecheck, unit, integration, e2e) after every change, however
-  small, and confirm it is green before reporting; a commit, push, or PR request on changes that
-  are already verified is not a new change (§6). Keep the suite current: update every test the
-  change affects; never leave stale, skipped, or commented-out tests.
+  small, independent layers in parallel, and confirm it is green before reporting; a commit,
+  push, or PR request on changes that are already verified is not a new change (§6). Keep the
+  suite current: update every test the change affects; never leave stale, skipped, or
+  commented-out tests.
 - New testing effort goes to the change and everything it can impact (its edge cases, callers of
   changed code, shared components per the §3 sweep) and nowhere else: skip only what the change
   cannot affect, and do not pad suites with unrelated or speculative cases.
@@ -193,7 +191,7 @@ smallest useful test to add. Close with:
 
 - The acceptance criteria are met and the change stays within scope.
 - Existing project patterns are followed; no unrelated files are modified.
-- Tests are written and passing (or pragmatic verification done for ML/realtime), with the
+- Tests are written and passing (or pragmatic verification done for ML), with the
   evidence reported, and the diff has been reviewed.
 - No secrets are exposed; no production/customer system was modified without explicit approval.
 - Remaining risks are clearly reported.

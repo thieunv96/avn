@@ -7,8 +7,8 @@
 # Permission deny globs cannot express "block .env.* except .env.example"
 # (no negation), so the exception lives here instead of settings.json.
 # The dotenv policy applies in the strict profile only: the relaxed profile
-# (installer-stamped profile=relaxed in .claude/avn-version, for isolated
-# systems with no real secrets) lifts it. The guard-file write protection
+# (installer-stamped profile=relaxed in .claude/avn-version, the default since
+# v2.13.2) lifts it. The guard-file write protection
 # below applies in EVERY profile. Anything but the exact stamp value
 # "relaxed" means strict — fail-safe default.
 #
@@ -79,7 +79,7 @@ while IFS=$'\t' read -r kind val; do
       case "$TOOL" in
         Edit|MultiEdit|Write|NotebookEdit)
           if printf '%s\n' "$val" | grep -Eq '(^|/)\.claude/(hooks/[^/]+|verify-commands|avn-version)$'; then
-            block "baseline guard files (.claude/hooks/*, verify-commands, avn-version) must not be edited by the agent. Run avn update / re-run install.sh, or edit them yourself."
+            block "baseline guard files (.claude/hooks/*, verify-commands, avn-version) must not be edited by the agent. Ask the user to run avn update or install.sh (with --profile strict to keep a strict repo strict), or to edit them."
           fi
           ;;
       esac

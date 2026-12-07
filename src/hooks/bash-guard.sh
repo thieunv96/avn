@@ -12,8 +12,8 @@
 #
 # Guard profiles: the installer stamps profile=strict|relaxed into
 # .claude/avn-version (tamper-protected by rule 14, file-guard and the Edit
-# deny rules). The relaxed profile — for isolated systems with no real
-# secrets — lifts only the project-local secret rules (3b, 4); everything
+# deny rules). The relaxed profile — the default since v2.13.2 — lifts
+# only the project-local secret rules (3b, 4); everything
 # else applies in every profile. Anything but the exact value "relaxed"
 # (missing file/line, unknown value) means strict — fail-safe default.
 
@@ -1169,7 +1169,7 @@ if [ "$PROFILE" = "strict" ]; then
 fi
 
 # 4) Printing environment secrets — covers $VAR and ${var} in any case.
-#    Lifted in the relaxed profile (isolated system, no real secrets).
+#    Lifted in the relaxed profile.
 if [ "$PROFILE" = "strict" ] && \
    echo "$CMD" | grep -Eiq '\bprintenv\b|\benv\b\s*$|echo\s+.*\$\{?[a-zA-Z_]*(secret|token|key|password|passwd)'; then
   block "printing environment variables that may contain secrets."
@@ -1299,6 +1299,6 @@ fi
 #     which this hook never sees on the command line. Still a seatbelt: a
 #     deliberately obfuscated command can slip.
 [ "$GUARD_MUT" = "BLOCK" ] && \
-  block "modifying or reverting baseline guard files (.claude/hooks/, settings.json, verify-commands, avn-version). Run avn update / re-run install.sh, or edit them yourself."
+  block "modifying or reverting baseline guard files (.claude/hooks/, settings.json, verify-commands, avn-version). Ask the user to run avn update or install.sh (with --profile strict to keep a strict repo strict), or to edit them."
 
 exit 0

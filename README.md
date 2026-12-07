@@ -3,8 +3,8 @@
 A shared Claude Code configuration baseline for ThieuNV's projects:
 
 - `CLAUDE.md` — quality-focused working agreement (workflow, scope, secrets, production, testing).
-- `.claude/rules/` — `profile.md` (who the user is and how to explain terms; loads every session) plus path-scoped rules that load on demand: `realtime-performance.md`, `testing.md`, `migrations.md`, `deploy.md`.
-- `.claude/skills/` — invocable workflows: `/brainstorm` (idea → spec), `/code-review` (independent review in a fresh context, pinned to Opus), `/verify` (run all verification layers, report evidence), `/report` (a report for people: a visual summary page plus a detail file, sized to the reader).
+- `.claude/rules/` — `profile.md` (who the user is and how to explain terms; loads every session) plus path-scoped rules that load on demand: `testing.md`, `migrations.md`, `deploy.md`.
+- `.claude/skills/` — invocable workflows: `/brainstorm` (idea → spec), `/code-review` (independent review in a fresh context, pinned to Opus), `/verify` (run all verification layers, report evidence), `/report` (a report for people: asks the format — Markdown, Excel or HTML slides — and the language, then builds each from one set of data files) and the format skills it loads: `report-md` (also used for any new Markdown doc for people, and preloaded into `docs-writer`), `report-excel`, `report-html`.
 - **Website UI** — no UI rules of its own since v2.12.0: `settings.json` enables the third-party `taste-skill` plugin, whose `design-taste-frontend` skill builds and browser-checks websites and landing pages (see [Website UI](#website-ui-the-design-taste-frontend-plugin)).
 - `.claude/agents/` — task-scoped subagents pinned to **Sonnet** (cheaper/faster for heavy delegated work): `web-researcher` (web/docs research), `codebase-explorer` (read-only source exploration with `file:line`), `docs-writer` (documentation grounded in the code). **Subagent model policy:** every subagent except the built-in `Plan` must run on Sonnet or Opus — in every permission mode, plan mode included — and forks are denied; `agent-guard.sh` enforces it (below), and `CLAUDE_CODE_SUBAGENT_MODEL=sonnet` in `settings.json` gives model-less agents a compliant default (the built-in `Explore` ignores it and needs an explicit `model`).
 - `.claude/hooks/bash-guard.sh` — PreToolUse hook that deterministically blocks dangerous Bash commands (push to main — including a bare `git push` while the checkout sits on main/master, `rm -rf` in any flag order/case plus recursive `rm` outside the project dir, secret reads, destructive SQL/redis/mongo/docker/kubectl, `git clean -f`, discarding uncommitted changes via `checkout`/`restore`/`stash drop`, `git worktree add`, shell edits of the guard files themselves, …). When it blocks a data-destroying command it tells Claude to show you the exact command and let you run it.
@@ -13,7 +13,7 @@ A shared Claude Code configuration baseline for ThieuNV's projects:
 - `.claude/hooks/scope-guard.sh` — PreToolUse hook for Bash and for Read / Grep / Glob, plus `DirectoryAdded` hook: blocks a command or a read that names a path outside the project directory, the parts of `~/.claude` a session needs and the session scratchpad until you grant that directory with `/add-dir` (see [Outside directories and worktrees](#outside-directories-and-worktrees)).
 - `.claude/hooks/verify-gate.sh` — Stop hook that can enforce "tests green before finishing"; **dormant by default**, and it re-runs the commands only when the working tree changed since the last green run (see below).
 - `.claude/verify-commands.example` — template for opting in to the verify gate.
-- `.claude/settings.json` — permission baseline (allow / ask / deny) plus the hook wiring. Sessions start in **`acceptEdits`** with the bare `Bash` rule allowed, so file edits and every Bash command that no deny/ask rule names run without a prompt; in auto mode a classifier takes that role. Either way the deny/ask lists and the hooks are the boundary (see [Auto-accept](#auto-accept-what-still-prompts-or-blocks)): ask rules name data-changing actions rather than tools, paths outside the project are blocked until `/add-dir`, and git worktrees are banned. Ships as the **strict** profile by default, with a **relaxed** variant for isolated systems (see [Guard profiles](#guard-profiles)). Both profiles also switch off AI attribution on commits and pull requests and declare the `taste-skill` plugin.
+- `.claude/settings.json` — permission baseline (allow / ask / deny) plus the hook wiring. Sessions start in **`acceptEdits`** with the bare `Bash` rule allowed, so file edits and every Bash command that no deny/ask rule names run without a prompt; in auto mode a classifier takes that role. Either way the deny/ask lists and the hooks are the boundary (see [Auto-accept](#auto-accept-what-still-prompts-or-blocks)): ask rules name data-changing actions rather than tools, paths outside the project are blocked until `/add-dir`, and git worktrees are banned. Installs the **relaxed** profile by default (since v2.13.2), with a **strict** variant for systems that hold real secrets (see [Guard profiles](#guard-profiles)). Both profiles also switch off AI attribution on commits and pull requests and declare the `taste-skill` plugin.
 - `VERSION` + `bin/avn` — SemVer for the baseline and a pip-style manager CLI (`avn install` /
   `update` / `check`); each install stamps `.claude/avn-version` into the target repo.
 
@@ -23,8 +23,8 @@ A shared Claude Code configuration baseline for ThieuNV's projects:
 never block editing the sources.
 The `CLAUDE.md` and `.claude/**` at this repo's root are its own **installed copy** (the baseline
 dogfoods itself) and are **untracked** via `.gitignore` since v2.8.0. Refresh that copy with
-`./install.sh .` — it only runs in an interactive terminal and asks for confirmation; no flag
-bypasses it (see Threat model).
+`./install.sh .` (add `--profile strict` to keep it strict) — it only runs in an interactive
+terminal and asks for confirmation; no flag bypasses it (see Threat model).
 
 ## Install — one command, no clone needed
 
@@ -83,7 +83,7 @@ When a file would be overwritten, you get an arrow-key menu asking whether to ba
 | `--backup` / `--no-backup` | Choose backup behavior without prompting. |
 | `-y`, `--yes` | Don't prompt; use defaults (backup = yes, untrack a committed copy = yes). |
 | `--force` | Overwrite without backups and without prompts; also untracks a committed copy. |
-| `--profile strict\|relaxed` | Guard profile to install (default: keep the installed one, else strict). Switching **to** relaxed is interactive-only — see [Guard profiles](#guard-profiles). |
+| `--profile relaxed\|strict` | Guard profile to install (default: relaxed, also over a repo stamped strict — pass `--profile strict` on every run to keep it). See [Guard profiles](#guard-profiles). |
 | `--no-color` | Plain output. |
 
 Requirements: `tar` plus `curl` or `wget` on PATH (standard on Linux/macOS), and `python3` at
@@ -114,11 +114,12 @@ When run from a clone, the script installs the local files directly (no download
 ## Guard profiles
 
 The baseline ships two guard profiles. The installer stamps the choice into `.claude/avn-version`
-(`profile=strict|relaxed`), the hooks read that stamp at runtime, and the choice persists across
-updates. Anything other than the exact value `relaxed` — a missing line, an old stamp, an unknown
-value — reads as strict, in the hooks and in the installer alike.
+(`profile=relaxed|strict`) and the hooks read that stamp at runtime. Since v2.13.2 the choice does
+not persist: every install or update without `--profile` installs relaxed, also over a repo stamped
+strict. Anything other than the exact value `relaxed` in the stamp — a missing line, an old stamp,
+an unknown value — reads as strict in the hooks, in `avn check` / `avn version` and in uninstall.
 
-| | `strict` (default) | `relaxed` |
+| | `strict` | `relaxed` (default) |
 | --- | --- | --- |
 | Project-local secrets (`.env*`, `*.key`, `*.pem`, `*.p12`, `*.pfx`, `credentials.json`, `secrets/`) | blocked (deny rules + hooks) | readable/editable |
 | `printenv` / `echo $SECRET…` | blocked | allowed |
@@ -141,16 +142,18 @@ SQL/redis/mongo, `docker volume rm/prune`, broad `kubectl delete`, `git clean -f
 of the guard files themselves.
 
 ```bash
-avn install --profile relaxed    # or: ./install.sh --profile relaxed [DIR]  (interactive only)
-avn install --profile strict     # tighten back — runs headless
+avn install                      # relaxed (the default), also over a repo stamped strict
+avn install --profile strict     # strict: pass it on every install and update
 ```
 
-Switching a repo **to** relaxed requires a real terminal plus an explicit confirmation; no flag
-(`-y`/`--force` included) bypasses it. The profile stamp is a guard file, so an agent cannot flip
-it through the normal edit tools or the obvious shell rewrites — but, like the rest of the guard
-layer, it is a seatbelt, not a sandbox (see [Threat model](#threat-model)). Once stamped, updates
-keep the profile (`avn update` on a relaxed repo stays relaxed, headless), and `avn check` /
-`avn version` display it. Use relaxed **only** on isolated systems with no real secrets.
+Neither profile needs a terminal or a confirmation (the interactive gate for switching to relaxed
+was removed in v2.13.2). A repo that holds real secrets must be installed and updated with
+`--profile strict` every time: a run without the flag relaxes it, the installer header then shows
+`profile strict → relaxed`, and with backups on the strict settings stay in
+`.claude/settings.json.bak`. The profile stamp is a guard file, so an agent cannot flip it through
+the normal edit tools or the obvious shell rewrites — but, like the rest of the guard layer, it is
+a seatbelt, not a sandbox (see [Threat model](#threat-model)). `avn check` / `avn version` display
+the stamped profile.
 
 ## Auto-accept: what still prompts or blocks
 
@@ -300,14 +303,14 @@ checklist:
 3. When `src/` markdown changed (CLAUDE.md, rules, skills, agents): open Claude Code in this repo
    and run `/doctor prompt-audit` (Claude Code ≥ 2.1.283) — it flags instructions written for
    older models, dead references, and contradictions across those files.
-4. QA the two menus once by hand in a scratch repo, since no test can drive a terminal:
-   `./install.sh --profile relaxed <dir>` — the "No" default aborts and "Yes" installs the relaxed
-   settings + stamp; and `./install.sh <repo that committed CLAUDE.md>` — "Yes" stages the removal
-   and "No" leaves the index alone and prints the command.
+4. QA the untrack menu once by hand in a scratch repo, since no test can drive a terminal:
+   `./install.sh <repo that committed CLAUDE.md>` — "Yes" stages the removal and "No" leaves the
+   index alone and prints the command.
 5. Optionally refresh this repo's own installed copy to dogfood the release: `./install.sh .`
-   (interactive — the self-target gate asks for confirmation). The copy is untracked since v2.8.0,
-   so there is nothing to commit; `./install.sh --dry-run .` afterwards must report no pending
-   changes (no drift between `src/` and the root copy).
+   (interactive — the self-target gate asks for confirmation; add `--profile strict` to keep the
+   copy strict). The copy is untracked since v2.8.0, so there is nothing to commit;
+   `./install.sh --dry-run .` with the same `--profile` afterwards must report no pending changes
+   (no drift between `src/` and the root copy).
 6. Commit, then tag and push: `git tag v<version> && git push origin master --tags`.
 
 ## Day-to-day usage
@@ -319,7 +322,8 @@ checklist:
 | Risky data operation (DB, volumes, prod-like systems) | Data-risk assessment first (CLAUDE.md §8); the hook blocks the worst commands outright |
 | A guard blocked a command you still want | Claude shows you the exact command and what it changes; run it yourself (in the prompt: `! <command>`) |
 | Claude needs a directory outside the repo (a dataset, another project) | It names the directory and the reason; grant it for the session with `/add-dir <directory>` |
-| A report for people (results, progress, an investigation) | `/report` — asks only for what is missing, then writes a visual `summary.html` plus `report.md` and the data files |
+| A report for people (results, progress, an investigation) | `/report` — asks the format (Markdown, Excel, HTML slides; several allowed) and the language (Vietnamese, English, Japanese) unless the request says them, then writes each under `reports/<date>/<short-name>/` from one set of `data/*.csv` (Excel needs `openpyxl`) |
+| A new Markdown doc for people (docs, a spec, a guide, notes) | `report-md` — `mermaid` diagrams, tables of up to 8 columns and lists before prose; also preloaded into the `docs-writer` subagent |
 | Finished coding | `/verify` — runs every layer the project defines, reports evidence |
 | Asking for a commit, push or PR | Claude reuses the verification already done in the session, or asks first when there is none (CLAUDE.md §6); commits and PRs carry no AI attribution |
 | Website or landing page | `design-taste-frontend` (plugin `taste-skill`) — plans, builds and checks the page in a real browser, then reports a `GATE:` line |
@@ -377,14 +381,17 @@ Know what the guard layer is — and is not — before relying on it:
   root (`.claude/**` — the guard that actually runs) is protected by the deny rules and hooks,
   and refreshing the source repo's own copy (`./install.sh .`) demands a real terminal plus an
   explicit confirmation that no flag bypasses — an agent session cannot self-apply guard changes.
-- **The relaxed profile is installer-gated.** The profile lives in the `.claude/avn-version`
-  stamp, protected the same way as the other guard files: the Edit deny rule + file-guard block
-  the edit tools, and bash-guard blocks the shell vectors (redirects, `sed`/`cp`/`tee`/… and
+- **The profile stamp is tamper-protected; the profile is not gated.** The profile lives in the
+  `.claude/avn-version` stamp, protected the same way as the other guard files: the Edit deny
+  rule + file-guard block the edit tools, and bash-guard blocks the shell vectors (redirects, `sed`/`cp`/`tee`/… and
   `git checkout` targeting a guard file — matched by operand basename, so a `cd` or a bare
-  filename does not dodge it). The hooks treat anything but the exact value `relaxed` as strict,
-  and switching a repo to relaxed demands a human on a real terminal. This raises the bar; it is
-  not an airtight boundary — a deliberately obfuscated command (an `eval`, a here-doc that writes
-  the stamp) can still get through, the same seatbelt caveat as everything above. Platform caveat,
+  filename does not dodge it). The hooks treat anything but the exact value `relaxed` as strict.
+  Since v2.13.2, though, every install or update without `--profile strict` writes relaxed — also
+  over a strict repo, and also when an agent session runs the installer. The guard messages tell
+  Claude to ask you to run `avn update` / `install.sh` rather than run it, but nothing enforces
+  that: update strict repos yourself, with `--profile strict`. Nor is the stamp protection an
+  airtight boundary — a deliberately obfuscated command (an `eval`, a here-doc that writes the
+  stamp) can still get through, the same seatbelt caveat as everything above. Platform caveat,
   pre-existing and independent of profiles: a `hooks` array in `.claude/settings.local.json`
   *replaces* the project hooks wiring entirely under Claude Code's settings precedence — the file
   is deny-listed for edits, but keep it in the reviewed surface.
@@ -486,10 +493,11 @@ bring a repo **exactly** up to the current baseline. It updates changed files, r
 install is fully reconciled — no special flag needed. Not sure whether a repo is stale? `avn check`.
 
 > Earlier versions shipped a research workflow (`.claude/agents/{impact,security}-research.md` and
-> `.claude/skills/research/`), a `/map` skill, and `.claude/rules/ui.md` (dropped in v2.12.0). A
-> normal re-run deletes those — but only when the file content is byte-identical (sha256) to a
-> version the baseline shipped. A same-named file you wrote or edited yourself is kept, and your
-> own agents or skills are never touched. Preview with `--dry-run`.
+> `.claude/skills/research/`), a `/map` skill, `.claude/rules/ui.md` (dropped in v2.12.0) and
+> `.claude/rules/realtime-performance.md` (dropped in v2.13.2). A normal re-run deletes those —
+> but only when the file content is byte-identical (sha256) to a version the baseline shipped. A
+> same-named file you wrote or edited yourself is kept, and your own agents or skills are never
+> touched. Preview with `--dry-run`.
 
 ## Uninstalling
 
@@ -524,8 +532,9 @@ hooks and permission rules no longer apply.
   `attribution.commit` and `attribution.pr` to empty strings. Keep the object form — an older
   Claude Code that meets `attribution: false` skips the whole settings file, guard rules included.
 - Run the `curl | bash` bootstrap in a **normal terminal**, not inside a Claude Code session that is
-  already governed by this baseline: the baseline's own deny-list blocks `curl`/`wget` and the hook
-  blocks `curl | sh`. (Bootstrapping a fresh repo from a plain shell is the expected flow.)
+  already governed by this baseline: the strict profile's deny-list blocks `curl`/`wget` (relaxed
+  asks first) and the hook blocks `curl | sh` in both. (Bootstrapping a fresh repo from a plain
+  shell is the expected flow.)
 
 ## License
 

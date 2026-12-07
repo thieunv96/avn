@@ -122,6 +122,12 @@ check 0 Edit file_path '.claude/skills/verify/SKILL.md'
 check 0 Write file_path '.claude/rules/testing.md'
 check 0 Edit file_path 'src/claude/hooks/app.ts'
 check 0 Write file_path '.claude/settings.json'   # Edit protection = deny rule (see hook header), not this hook
+# v2.13.2: an update without --profile strict relaxes a strict repo, so the block hands it to the user
+MSG="$(printf '%s' '{"tool_name": "Edit", "tool_input": {"file_path": ".claude/avn-version"}}' | bash "$HOOK" 2>&1 >/dev/null)"
+case "$MSG" in
+  *"Ask the user to run avn update"*) PASS=$((PASS+1)) ;;
+  *) FAIL=$((FAIL+1)); printf 'FAIL: the guard-file block does not hand the update to the user — %s\n' "$MSG" >&2 ;;
+esac
 
 # ---- guard profiles: relaxed lifts the dotenv policy, keeps guard-file protection ----
 check_in "$REPO_RELAXED" 0 Read file_path '.env'

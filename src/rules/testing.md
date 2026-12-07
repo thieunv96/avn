@@ -15,7 +15,8 @@ test file, and the practical side of running e2e.
 
 - Arrange-Act-Assert: set up, perform one action, assert the outcome.
 - Name the test after the behavior it checks (`returns_401_when_token_expired`), not the function.
-- One behavior per test; tests are independent, with no shared mutable state or order dependence.
+- One behavior per test; tests are independent, with no shared mutable state or order dependence,
+  so the suite can run in parallel.
 - Deterministic: no wall-clock time, network, randomness, or external services; inject or fake
   them.
 - Mock at the boundary (I/O, network, time), not internal logic; over-mocked tests pass while the
