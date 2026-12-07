@@ -84,7 +84,8 @@ else
 fi
 # src/ → .claude/ mapping sanity: installed copies are byte-identical to the sources
 cmp -s "$ROOT/src/hooks/bash-guard.sh" "$T1/.claude/hooks/bash-guard.sh" && ok || fail "t1 hook mapping mismatch (bash-guard)"
-cmp -s "$ROOT/src/settings.json"       "$T1/.claude/settings.json"       && ok || fail "t1 settings mapping mismatch"
+cmp -s "$ROOT/src/settings.relaxed.json" "$T1/.claude/settings.json"   && ok || fail "t1 settings mapping mismatch (relaxed is the default)"
+grep -qx "profile=relaxed" "$T1/$STAMP_REL" && ok || fail "t1 stamp profile != relaxed"
 cmp -s "$ROOT/src/CLAUDE.md"           "$T1/CLAUDE.md"                   && ok || fail "t1 CLAUDE.md mapping mismatch"
 cmp -s "$ROOT/src/skills/verify/SKILL.md" "$T1/.claude/skills/verify/SKILL.md" && ok || fail "t1 skills mapping mismatch"
 cmp -s "$ROOT/src/hooks/agent-guard.sh" "$T1/.claude/hooks/agent-guard.sh" && ok || fail "t1 hook mapping mismatch (agent-guard)"
@@ -92,6 +93,10 @@ cmp -s "$ROOT/src/hooks/agent-guard.sh" "$T1/.claude/hooks/agent-guard.sh" && ok
 cmp -s "$ROOT/src/rules/profile.md" "$T1/.claude/rules/profile.md" && ok || fail "t1 rules mapping mismatch (profile)"
 cmp -s "$ROOT/src/skills/report/SKILL.md" "$T1/.claude/skills/report/SKILL.md" && ok || fail "t1 skills mapping mismatch (report)"
 cmp -s "$ROOT/src/hooks/scope-guard.sh" "$T1/.claude/hooks/scope-guard.sh" && ok || fail "t1 hook mapping mismatch (scope-guard)"
+# v2.13.2: the three report format skills ship like any other skill
+for s in report-md report-excel report-html; do
+  cmp -s "$ROOT/src/skills/$s/SKILL.md" "$T1/.claude/skills/$s/SKILL.md" && ok || fail "t1 skills mapping mismatch ($s)"
+done
 for h in bash-guard file-guard agent-guard verify-gate scope-guard; do
   [ -x "$T1/.claude/hooks/$h.sh" ] && ok || fail "t1 hook not executable: $h.sh"
 done
@@ -106,10 +111,13 @@ assert_contains "t1 rerun stamp" "$OUT" "unchanged .claude/avn-version"
 assert_not_contains "t1 rerun touches no gitignore line" "$OUT" "gitignore"
 
 # ---- 3. older stamp: header and stamp line show old → new ----
+# (a stamp with no profile line reads as strict, and the update writes relaxed)
 printf 'version=0.0.1\nsource=local\n' > "$T1/$STAMP_REL"
 OUT="$(bash "$INSTALL" -y --no-color "$T1" 2>&1)" || fail "t1 upgrade exited non-zero"
 assert_contains "upgrade header" "$OUT" "0.0.1 → $VER"
+assert_contains "upgrade profile row" "$OUT" "strict → relaxed"
 grep -qx "version=$VER" "$T1/$STAMP_REL" && ok || fail "upgrade did not rewrite the stamp"
+grep -qx "profile=relaxed" "$T1/$STAMP_REL" && ok || fail "upgrade did not write profile=relaxed"
 [ ! -f "$T1/$STAMP_REL.bak" ] && ok || fail "upgrade created a stamp .bak"
 
 # ---- 4. dry-run on a clean dir creates nothing ----
@@ -239,28 +247,37 @@ OUT="$(bash "$INSTALL" --uninstall -y --no-color "$ROOT" 2>&1)"; RC=$?
 [ "$RC" -eq 1 ] && ok || fail "self-target uninstall headless: expected exit 1, got $RC"
 assert_contains "self-target uninstall refusal" "$OUT" "needs a human"
 
-# ---- 16. guard profiles: strict by default, invalid value, headless relax gate ----
+# ---- 16. guard profiles: relaxed by default, strict on request, no relax gate (v2.13.2) ----
 T8="$TMP/t8"; mkdir -p "$T8"
 bash "$INSTALL" -y --no-color "$T8" >/dev/null 2>&1 || fail "t8 install exited non-zero"
-grep -qx "profile=strict" "$T8/$STAMP_REL" && ok || fail "t8 fresh stamp missing profile=strict"
-cmp -s "$ROOT/src/settings.json" "$T8/.claude/settings.json" && ok || fail "t8 default settings != strict variant"
+grep -qx "profile=relaxed" "$T8/$STAMP_REL" && ok || fail "t8 fresh stamp missing profile=relaxed"
+cmp -s "$ROOT/src/settings.relaxed.json" "$T8/.claude/settings.json" && ok || fail "t8 default settings != relaxed variant"
 bash "$INSTALL" --profile bogus -y --no-color "$T8" >/dev/null 2>&1
 [ $? -eq 2 ] && ok || fail "t8 --profile bogus: expected exit 2"
 bash "$INSTALL" --uninstall --profile strict -y --no-color "$T8" >/dev/null 2>&1
 [ $? -eq 2 ] && ok || fail "t8 --profile with --uninstall: expected exit 2"
-OUT="$(bash "$INSTALL" --profile relaxed -y --no-color "$T8" 2>&1)"; RC=$?
-[ "$RC" -eq 1 ] && ok || fail "t8 headless relax: expected exit 1, got $RC"
-assert_contains "t8 relax refusal" "$OUT" "needs a human"
-OUT="$(bash "$INSTALL" --profile relaxed --force --no-color "$T8" 2>&1)"; RC=$?
-[ "$RC" -eq 1 ] && ok || fail "t8 headless relax --force: expected exit 1, got $RC"
-grep -qx "profile=strict" "$T8/$STAMP_REL" && ok || fail "t8 refused relax still flipped the stamp"
-cmp -s "$ROOT/src/settings.json" "$T8/.claude/settings.json" && ok || fail "t8 refused relax still swapped settings"
-OUT="$(bash "$INSTALL" --profile relaxed --dry-run --no-color "$T8" 2>&1)"; RC=$?
-[ "$RC" -eq 0 ] && ok || fail "t8 relax dry-run: expected exit 0, got $RC"
+OUT="$(bash "$INSTALL" --profile strict -y --no-color "$T8" 2>&1)" || fail "t8 --profile strict exited non-zero"
+assert_contains "t8 strict row" "$OUT" "relaxed → strict"
+grep -qx "profile=strict" "$T8/$STAMP_REL" && ok || fail "t8 --profile strict did not stamp strict"
+cmp -s "$ROOT/src/settings.json" "$T8/.claude/settings.json" && ok || fail "t8 --profile strict did not install the strict variant"
+OUT="$(bash "$INSTALL" --dry-run --no-color "$T8" 2>&1)"; RC=$?
+[ "$RC" -eq 0 ] && ok || fail "t8 dry-run without a flag: expected exit 0, got $RC"
 assert_contains "t8 dry-run profile row" "$OUT" "strict → relaxed"
 grep -qx "profile=strict" "$T8/$STAMP_REL" && ok || fail "t8 dry-run changed the stamp"
+cmp -s "$ROOT/src/settings.json" "$T8/.claude/settings.json" && ok || fail "t8 dry-run changed the settings"
+OUT="$(bash "$INSTALL" -y --no-color "$T8" 2>&1)"; RC=$?
+[ "$RC" -eq 0 ] && ok || fail "t8 headless update of a strict repo: expected exit 0, got $RC"
+assert_not_contains "t8 no relax gate" "$OUT" "needs a human"
+assert_contains "t8 update relaxes a strict repo" "$OUT" "strict → relaxed"
+grep -qx "profile=relaxed" "$T8/$STAMP_REL" && ok || fail "t8 update without --profile kept profile=strict"
+cmp -s "$ROOT/src/settings.relaxed.json" "$T8/.claude/settings.json" && ok || fail "t8 update without --profile kept the strict settings"
+cmp -s "$ROOT/src/settings.json" "$T8/.claude/settings.json.bak" && ok || fail "t8 the strict settings were not backed up"
+bash "$INSTALL" --profile strict -y --no-color "$T8" >/dev/null 2>&1 || fail "t8 back to strict exited non-zero"
+OUT="$(bash "$INSTALL" --profile relaxed --force --no-color "$T8" 2>&1)"; RC=$?
+[ "$RC" -eq 0 ] && ok || fail "t8 headless --profile relaxed --force: expected exit 0, got $RC"
+grep -qx "profile=relaxed" "$T8/$STAMP_REL" && ok || fail "t8 --profile relaxed did not stamp relaxed"
 
-# ---- 17. profile persistence: an already-relaxed repo stays relaxed headless ----
+# ---- 17. an update without --profile installs relaxed (relaxed stamp) ----
 T9="$TMP/t9"; mkdir -p "$T9"
 bash "$INSTALL" -y --no-color "$T9" >/dev/null 2>&1 || fail "t9 install exited non-zero"
 printf 'version=0.0.1\nsource=local\nprofile=relaxed\n' > "$T9/$STAMP_REL"
@@ -270,17 +287,21 @@ grep -qx "profile=relaxed" "$T9/$STAMP_REL" && ok || fail "t9 update reset the p
 grep -qx "version=$VER"    "$T9/$STAMP_REL" && ok || fail "t9 update did not bump the version"
 cmp -s "$ROOT/src/settings.relaxed.json" "$T9/.claude/settings.json" && ok || fail "t9 relaxed settings not installed"
 
-# ---- 18. --profile strict tightens headless; unknown stamp value reads as strict ----
+# ---- 18. --profile strict tightens headless; an update without it relaxes again ----
 OUT="$(bash "$INSTALL" --profile strict -y --no-color "$T9" 2>&1)" || fail "t9 tighten exited non-zero"
 assert_contains "t9 tighten row" "$OUT" "relaxed → strict"
 grep -qx "profile=strict" "$T9/$STAMP_REL" && ok || fail "t9 tighten did not rewrite the stamp"
 cmp -s "$ROOT/src/settings.json" "$T9/.claude/settings.json" && ok || fail "t9 strict settings not restored"
+OUT="$(bash "$INSTALL" --profile strict -y --no-color "$T9" 2>&1)" || fail "t9 strict rerun exited non-zero"
+assert_contains "t9 strict rerun keeps the stamp" "$OUT" "unchanged .claude/avn-version"
+# an unknown stamp value reads as strict (old → new row); the update writes relaxed
 printf 'version=0.0.1\nsource=local\nprofile=RELAXED\n' > "$T9/$STAMP_REL"
-bash "$INSTALL" -y --no-color "$T9" >/dev/null 2>&1 || fail "t9 bogus-profile update exited non-zero"
-grep -qx "profile=strict" "$T9/$STAMP_REL" && ok || fail "t9 unknown profile value did not normalize to strict"
-cmp -s "$ROOT/src/settings.json" "$T9/.claude/settings.json" && ok || fail "t9 bogus value swapped in relaxed settings"
+OUT="$(bash "$INSTALL" -y --no-color "$T9" 2>&1)" || fail "t9 bogus-profile update exited non-zero"
+assert_contains "t9 unknown profile value reads as strict" "$OUT" "strict → relaxed"
+grep -qx "profile=relaxed" "$T9/$STAMP_REL" && ok || fail "t9 update without --profile did not write profile=relaxed"
+cmp -s "$ROOT/src/settings.relaxed.json" "$T9/.claude/settings.json" && ok || fail "t9 update without --profile did not install the relaxed settings"
 
-# ---- 19. uninstalling a relaxed repo compares settings against the relaxed variant ----
+# ---- 19. uninstall compares settings against the stamped profile's variant ----
 T10="$TMP/t10"; mkdir -p "$T10"
 bash "$INSTALL" -y --no-color "$T10" >/dev/null 2>&1 || fail "t10 install exited non-zero"
 printf '# ThieuNV Claude Code baseline — written by install.sh; do not edit by hand.\nversion=%s\nsource=local\nprofile=relaxed\n' "$VER" > "$T10/$STAMP_REL"
@@ -288,6 +309,21 @@ cp "$ROOT/src/settings.relaxed.json" "$T10/.claude/settings.json"
 OUT="$(bash "$INSTALL" --uninstall -y --no-color "$T10" 2>&1)" || fail "t10 uninstall exited non-zero"
 [ ! -f "$T10/.claude/settings.json" ] && ok || fail "t10 relaxed settings.json not removed"
 [ ! -d "$T10/.claude" ] && ok || fail "t10 .claude not pruned"
+T36="$TMP/t36"; mkdir -p "$T36"
+bash "$INSTALL" --profile strict -y --no-color "$T36" >/dev/null 2>&1 || fail "t36 strict install exited non-zero"
+bash "$INSTALL" --uninstall -y --no-color "$T36" >/dev/null 2>&1 || fail "t36 uninstall exited non-zero"
+[ ! -d "$T36/.claude" ] && ok || fail "t36 a strict repo did not uninstall cleanly"
+T37="$TMP/t37"; mkdir -p "$T37"   # a stamp value other than "relaxed" reads as strict
+bash "$INSTALL" --profile strict -y --no-color "$T37" >/dev/null 2>&1 || fail "t37 strict install exited non-zero"
+printf '# ThieuNV Claude Code baseline — written by install.sh; do not edit by hand.\nversion=%s\nsource=local\nprofile=RELAXED\n' "$VER" > "$T37/$STAMP_REL"
+bash "$INSTALL" --uninstall -y --no-color "$T37" >/dev/null 2>&1 || fail "t37 uninstall exited non-zero"
+[ ! -f "$T37/.claude/settings.json" ] && ok || fail "t37 a RELAXED stamp did not read as strict on uninstall"
+T38="$TMP/t38"; mkdir -p "$T38"   # no stamp left: strict is assumed, so relaxed settings are kept, with a warning
+bash "$INSTALL" -y --no-color "$T38" >/dev/null 2>&1 || fail "t38 install exited non-zero"
+rm -f "$T38/$STAMP_REL"
+OUT="$(bash "$INSTALL" --uninstall -y --no-color "$T38" 2>&1)" || fail "t38 uninstall exited non-zero"
+assert_contains "t38 warns that it kept the relaxed settings" "$OUT" "keep      .claude/settings.json"
+[ -f "$T38/.claude/settings.json" ] && ok || fail "t38 uninstall without a stamp removed the relaxed settings"
 
 # ---- 20. avn: --profile passthrough (value must not be swallowed as DIR), display ----
 T11="$TMP/t11"; mkdir -p "$T11"
@@ -297,14 +333,21 @@ AVN_LOCAL_SRC="$ROOT" bash "$AVN" install --profile strict -y --no-color "$T11" 
 grep -qx "profile=strict" "$T11/$STAMP_REL" && ok || fail "t11 stamp missing profile=strict"
 AVN_LOCAL_SRC="$ROOT" bash "$AVN" install --profile=strict -y --no-color "$T11" >/dev/null 2>&1 \
   || fail "t11 avn --profile=strict exited non-zero"
-OUT="$(AVN_LOCAL_SRC="$ROOT" bash "$AVN" install --profile relaxed -y --no-color "$T11" 2>&1)"; RC=$?
-[ "$RC" -eq 1 ] && ok || fail "t11 avn relax headless: expected exit 1, got $RC"
-assert_contains "t11 avn relax refusal" "$OUT" "needs a human"
 OUT="$(AVN_LOCAL_SRC="$ROOT" bash "$AVN" check "$T11" 2>&1)"; RC=$?
 [ "$RC" -eq 0 ] && ok || fail "t11 avn check: expected exit 0, got $RC"
 assert_contains "t11 check shows profile" "$OUT" "installed $VER (strict)"
 OUT="$(cd "$T11" && bash "$AVN" version 2>&1)" || fail "t11 avn version exited non-zero"
 assert_contains "t11 version shows profile" "$OUT" "$VER (strict)"
+# no relax gate: avn update without a flag relaxes, and --profile relaxed runs headless too
+OUT="$(AVN_LOCAL_SRC="$ROOT" bash "$AVN" update -y --no-color "$T11" 2>&1)"; RC=$?
+[ "$RC" -eq 0 ] && ok || fail "t11 avn update without --profile: expected exit 0, got $RC"
+grep -qx "profile=relaxed" "$T11/$STAMP_REL" && ok || fail "t11 avn update without --profile kept strict"
+AVN_LOCAL_SRC="$ROOT" bash "$AVN" install --profile strict -y --no-color "$T11" >/dev/null 2>&1 \
+  || fail "t11 back to strict exited non-zero"
+OUT="$(AVN_LOCAL_SRC="$ROOT" bash "$AVN" install --profile relaxed -y --no-color "$T11" 2>&1)"; RC=$?
+[ "$RC" -eq 0 ] && ok || fail "t11 avn --profile relaxed headless: expected exit 0, got $RC"
+OUT="$(AVN_LOCAL_SRC="$ROOT" bash "$AVN" check "$T11" 2>&1)"
+assert_contains "t11 check shows relaxed" "$OUT" "installed $VER (relaxed)"
 
 # ---- 21. gitignore: a root-anchored v2.11.0 line is replaced; git sees no installed file ----
 T12="$TMP/t12"; mkdir -p "$T12"
@@ -507,42 +550,49 @@ if [ "$HAVE_GIT" -eq 1 ]; then
   [ -n "$(tracked "$T30" CLAUDE.md)" ] && ok || fail "t30 untracked during a merge"
 fi
 
-# ---- 35. rules/ui.md left the baseline in v2.12.0: a shipped copy goes, an edited one stays ----
-UI_FIXTURE="$ROOT/tests/fixtures/legacy/rules-ui-v2.11.0.md"   # byte-identical to what v2.11.0 installed
-[ ! -e "$T1/.claude/rules/ui.md" ] && ok || fail "a fresh install still ships rules/ui.md"
-T31="$TMP/t31"; mkdir -p "$T31"
-bash "$INSTALL" -y --no-color "$T31" >/dev/null 2>&1 || fail "t31 install exited non-zero"
-cp "$UI_FIXTURE" "$T31/.claude/rules/ui.md"
-OUT="$(bash "$INSTALL" --dry-run --no-color "$T31" 2>&1)" || fail "t31 dry-run exited non-zero"
-assert_contains "t31 dry-run reports the removal" "$OUT" "remove    .claude/rules/ui.md"
-[ -f "$T31/.claude/rules/ui.md" ] && ok || fail "t31 dry-run removed ui.md"
-bash "$INSTALL" -y --no-color "$T31" >/dev/null 2>&1 || fail "t31 update exited non-zero"
-[ ! -e "$T31/.claude/rules/ui.md" ] && ok || fail "t31 a shipped ui.md survived the update"
-cp "$UI_FIXTURE" "$T31/.claude/rules/ui.md"; printf 'my own rule\n' >> "$T31/.claude/rules/ui.md"
-OUT="$(bash "$INSTALL" -y --no-color "$T31" 2>&1)" || fail "t31 second update exited non-zero"
-assert_contains "t31 says it kept the edited file" "$OUT" "keep      .claude/rules/ui.md"
-grep -qxF 'my own rule' "$T31/.claude/rules/ui.md" && ok || fail "t31 a user-edited ui.md was removed or overwritten"
-T32="$TMP/t32"; mkdir -p "$T32"
-bash "$INSTALL" -y --no-color "$T32" >/dev/null 2>&1 || fail "t32 install exited non-zero"
-cp "$UI_FIXTURE" "$T32/.claude/rules/ui.md"
-bash "$INSTALL" --uninstall -y --no-color "$T32" >/dev/null 2>&1 || fail "t32 uninstall exited non-zero"
-[ ! -d "$T32/.claude" ] && ok || fail "t32 uninstall left a shipped legacy ui.md behind"
-
-# every version of rules/ui.md the baseline ever shipped must be in install.sh's legacy list
+# ---- 35. rules that left the baseline: a shipped copy goes, an edited one stays ----
+# rules/ui.md left in v2.12.0, rules/realtime-performance.md in v2.13.2. Each fixture is
+# byte-identical to what the last release that shipped the rule installed.
 sha256_of() { if command -v sha256sum >/dev/null 2>&1; then sha256sum | cut -d' ' -f1; else shasum -a 256 | cut -d' ' -f1; fi; }
-UI_KNOWN=" $(grep -F '".claude/rules/ui.md")' "$INSTALL" | grep -oE '[0-9a-f]{64}' | tr '\n' ' ')"
-case "$UI_KNOWN" in *" $(sha256_of < "$UI_FIXTURE") "*) ok ;; *) fail "the v2.11.0 ui.md is not in legacy_sha" ;; esac
-if [ "$HAVE_GIT" -eq 1 ] && [ "$(git -C "$ROOT" rev-parse --is-shallow-repository 2>/dev/null)" = "false" ]; then
-  MISSING=""
-  for c in $(git -C "$ROOT" rev-list HEAD -- src/rules/ui.md .claude/rules/ui.md 2>/dev/null); do
-    for p in src/rules/ui.md .claude/rules/ui.md; do
-      b="$(git -C "$ROOT" rev-parse -q --verify "$c:$p" 2>/dev/null)" || continue
-      h="$(git -C "$ROOT" cat-file blob "$b" | sha256_of)"
-      case "$UI_KNOWN" in *" $h "*) ;; *) MISSING="$MISSING $h" ;; esac
+# legacy_rule NAME FIXTURE
+legacy_rule() {
+  local name="$1" fixture="$ROOT/tests/fixtures/legacy/$2" rel=".claude/rules/$1" t known missing c p b h
+  [ ! -e "$T1/$rel" ] && ok || fail "a fresh install still ships rules/$name"
+  t="$TMP/t31-$name"; mkdir -p "$t"
+  bash "$INSTALL" -y --no-color "$t" >/dev/null 2>&1 || fail "t31 $name install exited non-zero"
+  cp "$fixture" "$t/$rel"
+  OUT="$(bash "$INSTALL" --dry-run --no-color "$t" 2>&1)" || fail "t31 $name dry-run exited non-zero"
+  assert_contains "t31 $name dry-run reports the removal" "$OUT" "remove    $rel"
+  [ -f "$t/$rel" ] && ok || fail "t31 dry-run removed $name"
+  bash "$INSTALL" -y --no-color "$t" >/dev/null 2>&1 || fail "t31 $name update exited non-zero"
+  [ ! -e "$t/$rel" ] && ok || fail "t31 a shipped $name survived the update"
+  cp "$fixture" "$t/$rel"; printf 'my own rule\n' >> "$t/$rel"
+  OUT="$(bash "$INSTALL" -y --no-color "$t" 2>&1)" || fail "t31 $name second update exited non-zero"
+  assert_contains "t31 $name says it kept the edited file" "$OUT" "keep      $rel"
+  grep -qxF 'my own rule' "$t/$rel" && ok || fail "t31 a user-edited $name was removed or overwritten"
+  t="$TMP/t32-$name"; mkdir -p "$t"
+  bash "$INSTALL" -y --no-color "$t" >/dev/null 2>&1 || fail "t32 $name install exited non-zero"
+  cp "$fixture" "$t/$rel"
+  bash "$INSTALL" --uninstall -y --no-color "$t" >/dev/null 2>&1 || fail "t32 $name uninstall exited non-zero"
+  [ ! -d "$t/.claude" ] && ok || fail "t32 uninstall left a shipped legacy $name behind"
+
+  # every version of the rule the baseline ever shipped must be in install.sh's legacy list
+  known=" $(grep -F "\"$rel\")" "$INSTALL" | grep -oE '[0-9a-f]{64}' | tr '\n' ' ')"
+  case "$known" in *" $(sha256_of < "$fixture") "*) ok ;; *) fail "the fixture of $name is not in legacy_sha" ;; esac
+  if [ "$HAVE_GIT" -eq 1 ] && [ "$(git -C "$ROOT" rev-parse --is-shallow-repository 2>/dev/null)" = "false" ]; then
+    missing=""
+    for c in $(git -C "$ROOT" rev-list HEAD -- "src/rules/$name" "$rel" 2>/dev/null); do
+      for p in "src/rules/$name" "$rel"; do
+        b="$(git -C "$ROOT" rev-parse -q --verify "$c:$p" 2>/dev/null)" || continue
+        h="$(git -C "$ROOT" cat-file blob "$b" | sha256_of)"
+        case "$known" in *" $h "*) ;; *) missing="$missing $h" ;; esac
+      done
     done
-  done
-  [ -z "$MISSING" ] && ok || fail "legacy_sha misses shipped ui.md version(s):$MISSING"
-fi
+    [ -z "$missing" ] && ok || fail "legacy_sha misses shipped $name version(s):$missing"
+  fi
+}
+legacy_rule ui.md rules-ui-v2.11.0.md
+legacy_rule realtime-performance.md rules-realtime-performance-v2.13.1.md
 
 printf 'install-version-test: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

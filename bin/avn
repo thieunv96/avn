@@ -18,11 +18,12 @@
 #      AVN_REF   branch or tag, e.g. master or v2.1.0 (default: master)
 #      AVN_LOCAL_SRC  path to a local clone — use its files instead of downloading
 #                     (offline/dev/tests). Run avn in a normal terminal: inside a
-#                     baseline-governed Claude Code session curl/wget are denied.
+#                     baseline-governed Claude Code session curl/wget are denied
+#                     (strict profile) or need a prompt (relaxed).
 
 set -euo pipefail
 
-AVN_CLI_VERSION="2.13.1"
+AVN_CLI_VERSION="2.13.2"
 AVN_REPO="${AVN_REPO:-thieunv96/avn}"
 AVN_REF="${AVN_REF:-master}"
 AVN_LOCAL_SRC="${AVN_LOCAL_SRC:-}"
@@ -80,9 +81,9 @@ Usage:
 
   DIR defaults to the current directory. --ref pins a branch or tag (v2.1.0).
   Other flags (--dry-run, -y, --force, --backup, --no-backup, --no-color,
-  --profile strict|relaxed) are passed through to install.sh. Switching a
-  repo to the relaxed guard profile is interactive-only: install.sh asks for
-  confirmation on a real terminal and no flag bypasses that. With -y or
+  --profile relaxed|strict) are passed through to install.sh. Every run
+  without --profile installs the relaxed guard profile, also over a repo
+  stamped strict: pass --profile strict each time to keep it. With -y or
   --force, install/update also untrack a baseline copy an earlier release had
   the repo commit (git rm --cached; the files stay on disk). check exits 0
   when up to date, 1 when outdated, 2 on errors (no stamp, network failure)

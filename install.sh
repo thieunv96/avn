@@ -12,12 +12,13 @@
 # rewrite step). A real .claude/verify-commands is never installed — enabling
 # the verify gate is a per-repo opt-in.
 #
-# Guard profiles: --profile strict (default) or relaxed. relaxed installs
+# Guard profiles: --profile relaxed (default) or strict. relaxed installs
 # settings.relaxed.json as .claude/settings.json and stamps profile=relaxed
 # into .claude/avn-version, which the hooks read to lift their project-secret
-# rules. Switching a repo TO relaxed requires an interactive terminal plus an
-# explicit confirmation (no flag bypasses it); the profile then persists
-# across updates until --profile strict is given.
+# rules. Since v2.13.2 the profile is not carried over from the stamp: every
+# install or update without --profile installs relaxed, also over a repo
+# stamped strict, so a repo that must stay strict passes --profile strict on
+# every run. No terminal or confirmation is needed for either profile.
 #
 # Installing INTO a baseline source repo (a target that has src/ + install.sh)
 # refreshes that repo's own installed copy — its RUNNING guard — and therefore
@@ -85,14 +86,14 @@ Options:
                  copy = yes).
   --force        Overwrite without backups and without any prompt; also
                  untracks a committed copy.
-  --profile P    Guard profile to install: strict (default) or relaxed.
-                 relaxed is for isolated systems with no real secrets: project
-                 .env/key files become readable and docker/DB CLI/package
-                 installs stop prompting; machine credentials (~/.ssh, ~/.aws,
-                 ~/.kube) and destructive-command guards stay blocked.
-                 Switching a repo TO relaxed needs an interactive terminal
-                 plus confirmation — no flag bypasses that. Without --profile
-                 the installed profile is kept across updates.
+  --profile P    Guard profile to install: relaxed (default) or strict.
+                 relaxed: project .env/key files become readable and
+                 docker/DB CLI/package installs stop prompting; machine
+                 credentials (~/.ssh, ~/.aws, ~/.kube) and destructive-command
+                 guards stay blocked. strict blocks project secrets too: use it
+                 on a system that holds real secrets. The profile is not
+                 remembered: every run without --profile installs relaxed,
+                 also over a strict repo, so pass --profile strict each time.
   --uninstall    Remove the baseline from TARGET_DIR instead of installing:
                  deletes only files byte-identical to the shipped release
                  (modified files are kept with a warning; your own files such
@@ -110,10 +111,11 @@ Env:
   AVN_REF        Branch or tag to fetch, e.g. master or v2.1.0 (default: master).
 
 Installs (from the src/ tree of the baseline) CLAUDE.md, .claude/rules/*.md,
-.claude/skills/** (brainstorm, code-review, report, verify), the hooks bash-guard.sh,
-file-guard.sh, agent-guard.sh, scope-guard.sh and verify-gate.sh (executable),
+.claude/skills/** (brainstorm, code-review, report, report-md, report-excel,
+report-html, verify), the hooks bash-guard.sh, file-guard.sh, agent-guard.sh,
+scope-guard.sh and verify-gate.sh (executable),
 .claude/verify-commands.example,
-and .claude/settings.json (the strict or relaxed profile variant, shipped
+and .claude/settings.json (the relaxed or strict profile variant, shipped
 as-is; hook paths use ${CLAUDE_PROJECT_DIR}). Also writes the baseline version
 and guard profile to .claude/avn-version, and gitignores the installed copy
 (CLAUDE.md, .claude/) plus the local files, so each developer runs the
@@ -338,16 +340,18 @@ ut_in_progress() {
 # ---- Legacy reconcile (shared by install and uninstall) ----
 # Removes files an old baseline shipped and the current one has dropped
 # (the legacy research workflow; the /map skill dropped in v2.6.1; rules/ui.md
-# dropped in v2.12.0). A file is removed only when (a) it is in the target but
-# NOT in the current baseline source (target .claude/X maps to source src/X),
+# dropped in v2.12.0; rules/realtime-performance.md dropped in v2.13.2). A
+# file is removed only when (a) it is in the target but NOT in the current
+# baseline source (target .claude/X maps to source src/X),
 # AND (b) its sha256 matches a version a prior baseline shipped — a same-named
 # file with different content is user-made and is kept. If the baseline ever
 # ships these paths again under src/, the source-existence guard keeps them.
 LEGACY_PATHS=(".claude/agents/impact-research.md" ".claude/agents/security-research.md"
               ".claude/skills/research/SKILL.md" ".claude/skills/map/SKILL.md"
-              ".claude/rules/ui.md")
+              ".claude/rules/ui.md" ".claude/rules/realtime-performance.md")
 # legacy_sha PATH — every sha256 the path was ever shipped with, space-separated.
 # rules/ui.md: init, quality baseline v2, v2.2.1–v2.7.x, v2.8.0–v2.10.0, v2.11.0.
+# rules/realtime-performance.md: init–v2.10.0, v2.11.0–v2.13.1.
 legacy_sha() {
   case "$1" in
     ".claude/agents/impact-research.md")   echo "3166e8b7a972aade3c4655b251787097eac0b308071a2579814b5915563e02ea" ;;
@@ -355,6 +359,7 @@ legacy_sha() {
     ".claude/skills/research/SKILL.md")    echo "b0d09c2604255b285d7463299a88810e9a1670105ecced47d7076332c06eb2c7" ;;
     ".claude/skills/map/SKILL.md")         echo "5654b3c54d0271e80af1be0a050075c86a7ec723e3525897885ce58d89a5fd5f" ;;
     ".claude/rules/ui.md")                 echo "8b4b6ae22aa7d062f85c76377c46fb91443ebf3c378054f70894622e3fad5605 01404f0287f69e69a4c4286011b4bd84b6776c00fecabf8276580fc263d94b80 af88ba06a2436b2b52e68600d02548500a833ebea7aa5a7d4280d23c424f8a38 da8eb690bb830ca837d526f0094a58c5c47723ca443c34ee4cb66e51030cc53f b835d05adccd02547bbe122ebf80c89f1595f353074e46470a4e9e7536bff628" ;;
+    ".claude/rules/realtime-performance.md") echo "984c0abf5f4813dcc73182bb0d57ca4c751e5a8e8c7010ae9ac39909c0e2eaa4 f38dc2d4a6b82d6a7f877c406f4452ba383edb312192a69be6b332851470ae58" ;;
   esac
 }
 file_sha() {
@@ -444,14 +449,17 @@ NEW_VER="unknown"
 [ -f "$SRC/VERSION" ] && NEW_VER="$(head -n1 "$SRC/VERSION" | tr -d '[:space:]')"
 OLD_VER=""
 [ -f "$STAMP" ] && OLD_VER="$(sed -n 's/^version=//p' "$STAMP" | head -n1)"
-# Effective profile: --profile if given, else the stamped one (so updates keep
-# a relaxed repo relaxed, headless), else strict. Any stamp value other than
-# the exact string "relaxed" reads as strict — same fail-safe as the hooks.
+# Stamped profile: what the hooks enforce now; used for the old → new rows and
+# by uninstall. Any stamp value other than the exact string "relaxed" reads as
+# strict — same fail-safe as the hooks.
 OLD_PROFILE="strict"
 if [ -f "$STAMP" ] && [ "$(sed -n 's/^profile=//p' "$STAMP" | head -n1)" = "relaxed" ]; then
   OLD_PROFILE="relaxed"
 fi
-PROFILE="${REQ_PROFILE:-$OLD_PROFILE}"
+# Installed profile: --profile if given, else relaxed (v2.13.2). The stamped
+# profile is not carried over, so an update without --profile relaxes a
+# strict repo; uninstall compares against the stamped profile's variant.
+PROFILE="${REQ_PROFILE:-relaxed}"
 [ "$UNINSTALL" -eq 1 ] && PROFILE="$OLD_PROFILE"
 
 # ---- Build the file plan (sources under src/, installed under .claude/) ----
@@ -542,30 +550,6 @@ if [ "$SELF_TARGET" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
     if [ "$MENU_CHOICE" -ne 0 ]; then
       printf '  %b✗%b aborted — nothing changed.\n' "$RED" "$RST"; exit 1
     fi
-  fi
-fi
-
-# ---- Relax gate: switching a repo TO the relaxed profile ----
-# The relaxed profile lifts the project-secret guards (dotenv/key reads,
-# printenv) and drops the docker/DB CLI/package-install prompts. Turning it
-# on must stay a human decision: a real /dev/tty plus an explicit
-# confirmation is required, and no flag (-y/--force included) substitutes for
-# it — an agent session has no TTY and must ask the user to run this.
-# --dry-run stays allowed headless (preview). Leaving relaxed (--profile
-# strict) and re-installing an already-relaxed repo run headless: both keep
-# or tighten the guard, never loosen it.
-if [ "$UNINSTALL" -eq 0 ] && [ "$DRY_RUN" -eq 0 ] && \
-   [ "$PROFILE" = "relaxed" ] && [ "$OLD_PROFILE" != "relaxed" ]; then
-  if [ "$HAVE_TTY" -ne 1 ]; then
-    printf '%b✗%b switching this repo to the RELAXED guard profile needs a human.\n' "$RED" "$RST" >&2
-    printf '  Run %s./install.sh --profile relaxed%s in an interactive terminal — no flag bypasses this (--dry-run is allowed).\n' "$BOLD" "$RST" >&2
-    exit 1
-  fi
-  menu_select "RELAXED profile: project .env/key files become readable, docker/DB CLI/package installs stop prompting. Only for an isolated system with no real secrets. Switch?" \
-              "No  — keep strict (recommended)" \
-              "Yes — this system is isolated, no real secrets; use relaxed"
-  if [ "$MENU_CHOICE" -ne 1 ]; then
-    printf '  %b✗%b aborted — nothing changed.\n' "$RED" "$RST"; exit 1
   fi
 fi
 

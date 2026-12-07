@@ -246,6 +246,8 @@ check 2 'rm .claude/settings.json'
 check 2 'cp evil.json .claude/settings.local.json'
 check 2 'echo true >> .claude/verify-commands'
 check 2 'cp x .claude/avn-version'
+# v2.13.2: an update without --profile strict relaxes a strict repo, so the block hands it to the user
+check_msg 'Ask the user to run avn update' 'cp x .claude/avn-version'
 check 2 'python3 rewrite.py .claude/hooks/bash-guard.sh'
 check 0 'cat .claude/hooks/bash-guard.sh 2>/dev/null'   # a redirect counts only when its target is a guard file (v2.13.0)
 check 0 'cat .claude/hooks/bash-guard.sh'

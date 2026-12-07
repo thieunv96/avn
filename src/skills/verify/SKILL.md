@@ -28,6 +28,11 @@ not only the tests near the change. Run e2e under a hard timeout (`timeout 600 <
 a hanging browser cannot stall the run. For a website or landing page built with the
 `design-taste-frontend` skill, also run that skill's finish gate and report its `GATE:` line.
 
+Run independent layers or suites in parallel to save time: several Bash calls in one message, or
+background jobs you collect before reporting, plus the runner's own parallel mode when the project
+already configures it (pytest-xdist `-n`, Playwright or Jest workers). Keep ordered steps in order
+(build before e2e); run suites that share a database, port or fixture directory one at a time.
+
 ## 3. On failure
 
 Fix it when it is within the task's scope; otherwise report the root cause and stop. Never
